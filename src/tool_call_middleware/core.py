@@ -65,8 +65,22 @@ class ToolCallContext:
 
 _HookFn = Callable[["ToolCallContext"], None]
 
+
+class _Global:
+    """Unique sentinel key for global (all-tool) hooks.
+
+    A dedicated object (rather than a string like ``"*"``) avoids any
+    collision with a tool that happens to be named ``"*"``.
+    """
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging aid
+        return "<global>"
+
+
 # Sentinel for global (all-tool) hooks
-_GLOBAL = "*"
+_GLOBAL: Any = _Global()
 
 
 class ToolCallMiddleware:
@@ -82,18 +96,16 @@ class ToolCallMiddleware:
     """
 
     def __init__(self) -> None:
-        # Each phase maps tool_name (or _GLOBAL) to list of hooks
-        self._before: dict[str, list[_HookFn]] = {}
-        self._after: dict[str, list[_HookFn]] = {}
-        self._on_error: dict[str, list[_HookFn]] = {}
+        # Each phase maps tool_name (or the _GLOBAL sentinel) to list of hooks
+        self._before: dict[Any, list[_HookFn]] = {}
+        self._after: dict[Any, list[_HookFn]] = {}
+        self._on_error: dict[Any, list[_HookFn]] = {}
 
     # ------------------------------------------------------------------
     # Registration (decorator / direct)
     # ------------------------------------------------------------------
 
-    def before(
-        self, tool_name: str | None = None
-    ) -> Callable[[_HookFn], _HookFn]:
+    def before(self, tool_name: str | None = None) -> Callable[[_HookFn], _HookFn]:
         """Register a *before* hook.
 
         Usage as a decorator::
@@ -117,9 +129,7 @@ class ToolCallMiddleware:
 
         return decorator
 
-    def after(
-        self, tool_name: str | None = None
-    ) -> Callable[[_HookFn], _HookFn]:
+    def after(self, tool_name: str | None = None) -> Callable[[_HookFn], _HookFn]:
         """Register an *after* hook (called when the handler succeeds)."""
         key = tool_name if tool_name is not None else _GLOBAL
 
@@ -129,9 +139,7 @@ class ToolCallMiddleware:
 
         return decorator
 
-    def on_error(
-        self, tool_name: str | None = None
-    ) -> Callable[[_HookFn], _HookFn]:
+    def on_error(self, tool_name: str | None = None) -> Callable[[_HookFn], _HookFn]:
         """Register an *on_error* hook (called when the handler raises)."""
         key = tool_name if tool_name is not None else _GLOBAL
 

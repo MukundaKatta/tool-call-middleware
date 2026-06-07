@@ -544,6 +544,66 @@ def test_metadata_shared_across_hooks():
 
 
 # ---------------------------------------------------------------------------
+# tool named "*" must not collide with the global sentinel
+# ---------------------------------------------------------------------------
+
+
+def test_star_tool_name_not_treated_as_global():
+    mw = ToolCallMiddleware()
+    fired = []
+
+    @mw.before("*")
+    def h(ctx):
+        fired.append(ctx.tool_name)
+
+    # A hook for the tool literally named "*" must NOT fire for other tools.
+    mw.execute("other", handler=lambda: None)
+    assert fired == []
+
+    # It must still fire for the tool actually named "*".
+    mw.execute("*", handler=lambda: None)
+    assert fired == ["*"]
+
+
+def test_star_tool_hook_count_isolated_from_global():
+    mw = ToolCallMiddleware()
+
+    @mw.before()
+    def global_hook(ctx):
+        pass
+
+    @mw.before("*")
+    def star_hook(ctx):
+        pass
+
+    # The "*"-named tool's hooks are counted separately from global hooks.
+    assert mw.hook_count("before", tool_name="*") == 1
+    assert mw.hook_count("before") == 2
+
+
+def test_star_after_and_error_hooks_isolated():
+    mw = ToolCallMiddleware()
+    after_fired = []
+    error_fired = []
+
+    @mw.after("*")
+    def a(ctx):
+        after_fired.append(ctx.tool_name)
+
+    @mw.on_error("*")
+    def e(ctx):
+        error_fired.append(ctx.tool_name)
+
+    def bad():
+        raise RuntimeError("x")
+
+    mw.execute("other", handler=lambda: None)
+    mw.execute("other", handler=bad)
+    assert after_fired == []
+    assert error_fired == []
+
+
+# ---------------------------------------------------------------------------
 # decorator returns original function
 # ---------------------------------------------------------------------------
 
